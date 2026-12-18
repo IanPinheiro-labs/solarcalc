@@ -12,6 +12,10 @@ Modo Bomba solar:
   - Profundidade do poço + desnível + litros/dia → potência da bomba (cv),
     número de placas e orçamento estimado.
 - O resumo final pode ser enviado a uma empresa instaladora pelo WhatsApp.
+- Melhoria de 18/12/2026: painel "Como cheguei nesses números" (conta aberta
+  com os números da pessoa, nos dois modos) e visão de 12 meses de economia
+  acumulada com o mês do payback (modo Casa), usando a mesma economia média
+  mensal do cálculo, sem sazonalidade inventada. Fórmulas inalteradas.
 Valores são estimativas; o preço final depende de visita técnica e homologação.
 -->
 <!DOCTYPE html>
@@ -47,6 +51,14 @@ h2{margin:0 0 4px;font-size:20px;color:var(--blue)}
 .big{font-size:30px;font-weight:800;color:var(--blue)}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
 .kpi{background:var(--bg);border-radius:12px;padding:12px}.kpi small{color:var(--mut);display:block;font-size:14px}.kpi b{font-size:22px}
+.conta{background:var(--bg);border-radius:12px;padding:14px;margin:12px 0}
+.conta h3{margin:0 0 8px;font-size:18px;color:var(--blue)}
+.conta ol{margin:0;padding-left:22px}.conta li{margin:7px 0;font-size:16px}
+.mes{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:14px}
+.mes span{width:52px;color:var(--mut);flex:none}
+.mes .barra{flex:1;background:var(--line);border-radius:6px;height:14px;overflow:hidden}
+.mes .barra i{display:block;height:100%;background:var(--sun)}
+.mes b{flex:none;min-width:78px;text-align:right}
 #orc pre{white-space:pre-wrap;font:inherit;font-size:16px;margin:0}
 .hid{display:none}
 details summary{font-weight:700;color:var(--blue);padding:6px 0}
@@ -71,7 +83,7 @@ details summary{font-weight:700;color:var(--blue);padding:6px 0}
  <h2>📍 Local</h2>
  <div class="row"><div><label for="cep">CEP (opcional)</label><input id="cep" inputmode="numeric" maxlength="9" placeholder="00000-000" onblur="buscaCep()"></div>
  <div><label for="uf">UF</label><select id="uf" onchange="ufChange()"></select></div></div>
- <label for="cid">Cidade</label><input id="cid" placeholder="Ex.: Pedreiras">
+ <label for="cid">Cidade</label><input id="cid" placeholder="Ex.: sua cidade">
  <label for="hsp">Horas de sol pleno por dia (editável)</label><input id="hsp" type="number" step="0.1" inputmode="decimal">
  <div class="hint" id="hspinfo"></div>
 </div>
@@ -146,7 +158,7 @@ function local(){const c=$('cid').value.trim(),u=$('uf').value;return (c?c+' ':'
 function gerar(){
  const hsp=+$('hsp').value;
  if(!(hsp>0))return err('Escolha a UF ou informe as horas de sol pleno.');
- const L=[];let kpis='';
+ const L=[];let kpis='',extra='';
  if(mode==1){
   let kwh=+$('kwh').value;if(!(kwh>0))return err('Informe o consumo mensal em kWh ou o valor da conta.');
   const tar=+$('tar').value||0.9,meta=+$('meta').value,area=+$('area').value,tel=$('tel').value;
@@ -158,6 +170,27 @@ function gerar(){
   '*Faixa de preço estimada (instalado)*',R(lo)+' a '+R(hi),'• Equipamentos (~60%): '+R(lo*.6)+' a '+R(hi*.6),'• Instalação (~28%): '+R(lo*.28)+' a '+R(hi*.28),'• Projeto e homologação (~12%): '+R(lo*.12)+' a '+R(hi*.12),'',
   '*Economia*','Economia estimada: ~'+R(eco)+'/mês','Payback estimado: ~'+N(pay)+' anos','(considera custo de disponibilidade de ~'+disp+' kWh e Fio B de forma simplificada)');
   kpis=`<div class="kpis"><div class="kpi"><small>Placas 550W</small><b>${pl}</b></div><div class="kpi"><small>Potência</small><b>${N(kr,2)} kWp</b></div><div class="kpi"><small>Geração/mês</small><b>${N(ger,0)} kWh</b></div><div class="kpi"><small>Payback</small><b>${N(pay)} anos</b></div></div><div class="kpi"><small>Investimento estimado</small><span class="big">${R(lo)} – ${R(hi)}</span></div>`;
+  // Conta aberta: mostra cada passo com os números da própria pessoa (mesmas fórmulas do cálculo acima).
+  const porKwp=hsp*30*0.8;
+  extra=`<div class="conta"><h3>🧮 Como cheguei nesses números</h3><ol>
+  <li><b>Seu consumo:</b> ${N(kwh,0)} kWh/mês × meta de ${meta}% = alvo de ${N(alvo,0)} kWh/mês.</li>
+  <li><b>Sol da sua região:</b> ${N(hsp)} h/dia × 30 dias × 0,8 (perdas do sistema) = ${N(porKwp)} kWh por mês para cada 1 kWp instalado.</li>
+  <li><b>Potência necessária:</b> ${N(alvo,0)} ÷ ${N(porKwp)} = <b>${N(kwp,2)} kWp</b>.</li>
+  <li><b>Placas:</b> ${N(kwp,2)} ÷ 0,55 kW = ${N(kwp/0.55,2)} → arredondando para cima, <b>${pl} placas de 550 W</b> = ${N(kr,2)} kWp.</li>
+  <li><b>Geração estimada:</b> ${N(kr,2)} × ${N(porKwp)} = <b>${N(ger,0)} kWh/mês</b>.</li>
+  <li><b>Economia:</b> dos ${N(ger,0)} kWh gerados, você aproveita ${N(ecoKwh,0)} kWh — mesmo com energia solar, continua pagando o custo de disponibilidade de ~${disp} kWh/mês. Então: ${N(ecoKwh,0)} × R$ ${N(tar,2)} × 0,9 = <b>~${R(eco)}/mês</b>. O 0,9 é o Fio B de forma simplificada: uma parte do custo da rede de distribuição não é compensada pelos créditos de energia.</li>
+  <li><b>Orçamento:</b> ${N(kr,2)} kWp × R$ 4.200–5.700/kWp (faixa de mercado instalado) = <b>${R(lo)} a ${R(hi)}</b>.</li>
+  </ol></div>`;
+  // Visão de 12 meses: mesma economia média mensal, sem inventar sazonalidade.
+  if(eco>0){
+   const mesLo=Math.ceil(lo/eco),mesHi=Math.ceil(hi/eco),mesMed=Math.ceil(med/eco);
+   let barras='';
+   for(let m=1;m<=12;m++){const acum=eco*m;barras+=`<div class="mes"><span>Mês ${m}</span><div class="barra"><i style="width:${Math.min(100,acum/med*100).toFixed(1)}%"></i></div><b>${R(acum)}</b></div>`}
+   extra+=`<div class="conta"><h3>📅 Economia em 12 meses</h3>
+   <p style="margin:0 0 8px">Usando a mesma economia média de ~${R(eco)}/mês (é uma média — não inventei mês mais ensolarado que outro):</p>
+   ${barras}
+   <p style="margin:10px 0 0">Em 12 meses, são <b>~${R(eco*12)} economizados</b>. O investimento se paga entre o <b>mês ${mesLo} e o mês ${mesHi}</b> (${N(lo/(eco*12))}–${N(hi/(eco*12))} anos); pelo preço do meio da faixa, por volta do <b>mês ${mesMed}</b>. Depois disso, a economia mensal continua.</p></div>`;
+  }
  }else{
   const p=+$('prof').value,d=+$('des').value||0,lit=+$('lit').value;
   if(!(p>0)||!(lit>0))return err('Informe a profundidade do poço e os litros de água por dia.');
@@ -168,12 +201,20 @@ function gerar(){
   '*Faixa de preço estimada*','Kit bomba solar: '+R(klo)+' a '+R(khi),'Placas ('+pl+'×): '+R(plo)+' a '+R(phi),'Instalação (estimada): '+R(ilo)+' a '+R(ihi),'*Total: '+R(tlo)+' a '+R(thi)+'*');
   if(cvN>4)L.push('','⚠️ Potência acima de 4 cv: vale consultar a empresa sobre bombas maiores ou mais de um sistema.');
   kpis=`<div class="kpis"><div class="kpi"><small>Bomba</small><b>${N(cv,2)} cv</b></div><div class="kpi"><small>Placas 550W</small><b>${pl}</b></div><div class="kpi"><small>Altura total</small><b>${N(H)} m</b></div><div class="kpi"><small>Vazão</small><b>${N(q,2)} m³/h</b></div></div><div class="kpi"><small>Investimento estimado</small><span class="big">${R(tlo)} – ${R(thi)}</span></div>`;
+  // Conta aberta da bomba: mesmas fórmulas do cálculo acima, passo a passo.
+  extra=`<div class="conta"><h3>🧮 Como cheguei nesses números</h3><ol>
+  <li><b>Altura que a água precisa subir:</b> poço de ${N(p)} m + desnível de ${N(d)} m = ${N(p+d)} m, mais 10% de perdas nos canos = <b>${N(H)} m</b>.</li>
+  <li><b>Vazão:</b> ${N(lit,0)} L/dia ÷ 1.000 ÷ 5 h de sol útil = <b>${N(q,2)} m³/h</b>.</li>
+  <li><b>Potência da bomba:</b> ${N(q,2)} × ${N(H)} ÷ 94,5 = ${N(cvN,2)} cv → a bomba comercial seguinte é a de <b>${N(cv,2)} cv</b>.</li>
+  <li><b>Placas:</b> ${N(cv,2)} cv × 736 W × 1,25 (margem de segurança) ÷ 550 W = ${N(cv*736*1.25/550,2)} → arredondando para cima, <b>${pl} placas</b>.</li>
+  <li><b>Orçamento:</b> kit da bomba (${R(klo)}–${R(khi)}) + ${pl} placas (${R(plo)}–${R(phi)}) + instalação estimada (${R(ilo)}–${R(ihi)}) = <b>${R(tlo)} a ${R(thi)}</b>.</li>
+  </ol></div>`;
  }
  const emp=$('emp').value.trim();
  L.push('','Valores estimados para orçamento inicial; preço final depende de visita técnica e homologação. Não é proposta vinculante.','Gerado no SolarCalc.');
  txt=L.join('\n');
  const head=(logo||emp)?`<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${logo?'<img id="logoimg" src="'+logo+'" alt="">':''}<b style="font-size:20px">${emp.replace(/</g,'&lt;')}</b></div>`:'';
- $('orc').innerHTML=head+kpis+'<pre>'+txt.replace(/\*/g,'').replace(/</g,'&lt;')+'</pre>';
+ $('orc').innerHTML=head+kpis+extra+'<pre>'+txt.replace(/\*/g,'').replace(/</g,'&lt;')+'</pre>';
  const num=$('empwa').value.replace(/\D/g,''),full=num?(num.length<=11?'55'+num:num):'';
  $('wa').href='https://wa.me/'+full+'?text='+encodeURIComponent(txt);
  $('form').classList.add('hid');$('orc').classList.remove('hid');$('acoes').classList.remove('hid');window.scrollTo(0,0);
