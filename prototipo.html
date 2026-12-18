@@ -1,0 +1,183 @@
+<!--
+SolarCalc — orçamento de energia solar e bomba solar (protótipo)
+Autor: Ian Pinheiro (usa.developer) — projeto de aprendizado em soluções com IA.
+
+COMO FUNCIONA
+Modo Casa:
+  - A pessoa informa o consumo mensal (kWh) e o CEP (ViaCEP preenche cidade/UF).
+  - Potência necessária (kWp) = consumo ÷ (horas de sol pleno × 30 × eficiência).
+  - Placas = kWp ÷ 0,55 (placas de 550 W). Orçamento = kWp × preço por kWp
+    instalado (faixa de mercado 2026). Economia e payback saem da tarifa.
+Modo Bomba solar:
+  - Profundidade do poço + desnível + litros/dia → potência da bomba (cv),
+    número de placas e orçamento estimado.
+- O resumo final pode ser enviado a uma empresa instaladora pelo WhatsApp.
+Valores são estimativas; o preço final depende de visita técnica e homologação.
+-->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>SolarCalc — Orçamento de Energia Solar</title>
+<meta name="claude:search" content="Calculadora de orçamento de energia solar em português para casas e propriedades rurais. A pessoa informa consumo, telhado ou poço e recebe dimensionamento, faixa de preço, economia e payback, e envia o orçamento por WhatsApp. Visual azul e amarelo, pensado para celular.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef4fb;--card:#fff;--ink:#12263f;--mut:#5b6f89;--blue:#1565c0;--blue2:#0d47a1;--sun:#ffc21a;--sunink:#3b2a00;--line:#cfdcec;--warn:#fff4d1;--warnink:#5a4200;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1624;--card:#14243a;--ink:#eaf2fc;--mut:#9db3cf;--blue:#5aa2ff;--blue2:#2f7de0;--line:#2a405e;--warn:#3a3011;--warnink:#ffe9a6}}
+:root[data-theme="dark"]{--bg:#0c1624;--card:#14243a;--ink:#eaf2fc;--mut:#9db3cf;--blue:#5aa2ff;--blue2:#2f7de0;--line:#2a405e;--warn:#3a3011;--warnink:#ffe9a6}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:linear-gradient(135deg,#0d47a1,#1976d2);color:#fff;padding:20px 16px;text-align:center}
+header h1{margin:0;font-size:26px}header p{margin:4px 0 0;opacity:.9;font-size:15px}
+main{max-width:640px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.tabs{display:flex;gap:10px;margin-bottom:14px}
+.tab{flex:1;padding:16px 8px;font-size:18px;font-weight:700;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
+.tab.on{background:var(--sun);color:var(--sunink);border-color:var(--sun)}
+label{display:block;font-weight:600;margin:12px 0 4px;font-size:16px}
+input,select{width:100%;font-size:20px;padding:13px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+.row{display:flex;gap:10px}.row>*{flex:1}
+h2{margin:0 0 4px;font-size:20px;color:var(--blue)}
+.btn{display:block;width:100%;padding:18px;font-size:20px;font-weight:800;border:0;border-radius:14px;margin-top:12px;text-align:center;text-decoration:none;cursor:pointer}
+.sun{background:var(--sun);color:var(--sunink)}.blue{background:var(--blue2);color:#fff}.wa{background:#1fa855;color:#fff}.ghost{background:var(--card);color:var(--blue);border:2px solid var(--blue)}
+.mini{display:inline-block;width:auto;padding:10px 12px;font-size:15px;margin:6px 6px 0 0;border-radius:10px;border:2px solid var(--blue);background:var(--card);color:var(--blue);font-weight:700}
+.warn{background:var(--warn);color:var(--warnink);border-radius:12px;padding:12px;font-size:15px;margin-top:12px}
+.hint{color:var(--mut);font-size:14px;margin-top:4px}
+.big{font-size:30px;font-weight:800;color:var(--blue)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.kpi{background:var(--bg);border-radius:12px;padding:12px}.kpi small{color:var(--mut);display:block;font-size:14px}.kpi b{font-size:22px}
+#orc pre{white-space:pre-wrap;font:inherit;font-size:16px;margin:0}
+.hid{display:none}
+details summary{font-weight:700;color:var(--blue);padding:6px 0}
+#logoimg{max-height:60px;max-width:160px}
+@media print{
+ header,.tabs,#form,.noprint,.btn,details{display:none!important}
+ body{background:#fff;color:#000;font-size:14px}.card{border:0;padding:0}
+ #orc{display:block!important}
+}
+</style>
+</head>
+<body>
+<header><div style="font-size:34px">☀️</div><h1>SolarCalc</h1><p>Orçamento de energia solar em 1 minuto</p></header>
+<main>
+<div class="tabs noprint">
+ <button class="tab on" id="t1" onclick="setMode(1)">🏠 Casa</button>
+ <button class="tab" id="t2" onclick="setMode(2)">💧 Bomba solar</button>
+</div>
+
+<div id="form">
+<div class="card">
+ <h2>📍 Local</h2>
+ <div class="row"><div><label for="cep">CEP (opcional)</label><input id="cep" inputmode="numeric" maxlength="9" placeholder="00000-000" onblur="buscaCep()"></div>
+ <div><label for="uf">UF</label><select id="uf" onchange="ufChange()"></select></div></div>
+ <label for="cid">Cidade</label><input id="cid" placeholder="Ex.: Pedreiras">
+ <label for="hsp">Horas de sol pleno por dia (editável)</label><input id="hsp" type="number" step="0.1" inputmode="decimal">
+ <div class="hint" id="hspinfo"></div>
+</div>
+
+<div class="card" id="m1">
+ <h2>🏠 Sua casa</h2>
+ <label for="kwh">Consumo mensal (kWh)</label><input id="kwh" type="number" inputmode="decimal" placeholder="Ex.: 350">
+ <div class="row"><div><label for="conta">Ou valor da conta (R$)</label><input id="conta" type="number" inputmode="decimal" placeholder="Ex.: 315" oninput="contaChange()"></div>
+ <div><label for="tar">Tarifa (R$/kWh)</label><input id="tar" type="number" step="0.01" value="0.90" inputmode="decimal" oninput="contaChange()"></div></div>
+ <div class="row"><div><label for="area">Telhado livre (m²)</label><input id="area" type="number" inputmode="decimal" placeholder="Ex.: 30"></div>
+ <div><label for="tel">Tipo de telhado</label><select id="tel"><option>Cerâmico</option><option>Fibrocimento</option><option>Metálico</option><option>Laje</option></select></div></div>
+ <label for="meta">Meta de cobertura da conta (%)</label>
+ <select id="meta"><option value="100">100%</option><option value="90">90%</option><option value="80">80%</option><option value="70">70%</option><option value="50">50%</option></select>
+</div>
+
+<div class="card hid" id="m2">
+ <h2>💧 Poço e água</h2>
+ <div class="row"><div><label for="prof">Profundidade útil (m)</label><input id="prof" type="number" inputmode="decimal" placeholder="Ex.: 60"></div>
+ <div><label for="des">Desnível até a caixa (m)</label><input id="des" type="number" inputmode="decimal" placeholder="Ex.: 10"></div></div>
+ <label for="lit">Água necessária (litros/dia)</label><input id="lit" type="number" inputmode="decimal" placeholder="Ex.: 5000">
+ <label for="qtd">Atalhos: quantidade</label><input id="qtd" type="number" inputmode="decimal" placeholder="pessoas, cabeças ou m²">
+ <button class="mini" onclick="atalho(150)">🏠 Pessoas × 150 L</button><button class="mini" onclick="atalho(50)">🐄 Cabeças × 50 L</button><button class="mini" onclick="atalho(5)">🌱 m² × 5 L</button>
+</div>
+
+<button class="btn sun" onclick="gerar()">⚡ Gerar orçamento</button>
+
+<div class="card" style="margin-top:14px">
+ <details><summary>🏢 Modo empresa instaladora (opcional)</summary>
+ <label for="emp">Nome da empresa</label><input id="emp" placeholder="Sua empresa">
+ <label for="empwa">WhatsApp da empresa (com DDD)</label><input id="empwa" inputmode="tel" placeholder="98999999999">
+ <label for="logo">Logo</label><input id="logo" type="file" accept="image/*" onchange="logoLoad(this)">
+ <div class="hint">Com o WhatsApp preenchido, o botão de envio abre a conversa direto com a sua empresa.</div>
+ </details>
+</div>
+</div>
+
+<div id="orc" class="card hid"></div>
+<div id="acoes" class="hid noprint">
+ <a class="btn wa" id="wa" target="_blank" rel="noopener">📲 Enviar para empresa instaladora</a>
+ <div class="hint" style="text-align:center">O WhatsApp abre com o orçamento pronto; escolha a empresa e envie.</div>
+ <button class="btn ghost" onclick="pdfInfo()">📄 Baixar / imprimir PDF</button>
+ <div class="warn hid" id="pdfmsg">Para salvar em PDF, use o menu <b>Exportar → PDF</b> desta página: ele imprime só o orçamento, sem os campos.</div>
+ <button class="btn ghost" onclick="voltar()">✏️ Alterar dados</button>
+</div>
+
+<div class="warn">⚠️ Os valores são <b>estimativas de mercado para orçamento inicial</b>. O preço final depende de visita técnica, equipamentos, estrutura do telhado ou do poço e homologação junto à concessionária. Não é proposta comercial vinculante. Nenhum dado pessoal é salvo.</div>
+</main>
+<!-- ===== CÁLCULOS =====
+  Casa: kWp = consumo ÷ (sol pleno × 30 × eficiência); placas de 550 W;
+  orçamento por faixa de R$/kWp instalado; payback = orçamento ÷ economia anual.
+  Bomba: altura manométrica (poço + desnível) e vazão diária definem os cv;
+  as placas cobrem a potência da bomba com margem de segurança. -->
+<script>
+const $=id=>document.getElementById(id);
+const HSP={AC:4.8,AL:5.5,AP:4.8,AM:4.6,BA:5.6,CE:5.6,DF:5.3,ES:5.0,GO:5.3,MA:5.4,MT:5.3,MS:5.3,MG:5.2,PA:4.8,PB:5.6,PR:4.6,PE:5.5,PI:5.7,RJ:5.0,RN:5.7,RS:4.6,RO:4.8,RR:4.8,SC:4.6,SP:5.0,SE:5.5,TO:5.2};
+const R=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+const N=(n,d=1)=>n.toLocaleString('pt-BR',{maximumFractionDigits:d});
+let mode=1,logo='',txt='';
+$('uf').innerHTML='<option value="">UF</option>'+Object.keys(HSP).map(u=>`<option>${u}</option>`).join('');
+function ufChange(){const u=$('uf').value;if(HSP[u]){$('hsp').value=HSP[u];$('hspinfo').textContent='Valor médio da tabela interna para '+u+'. Você pode ajustar.'}}
+async function buscaCep(){const c=$('cep').value.replace(/\D/g,'');if(c.length!==8)return;
+ try{const r=await fetch('https://viacep.com.br/ws/'+c+'/json/');const d=await r.json();if(d.erro)return;$('cid').value=d.localidade;$('uf').value=d.uf;ufChange()}
+ catch(e){$('hspinfo').textContent='Não foi possível buscar o CEP agora. Escolha a UF e digite a cidade.'}}
+function setMode(m){mode=m;$('t1').classList.toggle('on',m==1);$('t2').classList.toggle('on',m==2);$('m1').classList.toggle('hid',m!=1);$('m2').classList.toggle('hid',m!=2);voltar()}
+function contaChange(){const c=+$('conta').value,t=+$('tar').value;if(c>0&&t>0)$('kwh').value=Math.round(c/t)}
+function atalho(f){const q=+$('qtd').value;if(q>0)$('lit').value=Math.round(q*f)}
+function logoLoad(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{logo=r.result};r.readAsDataURL(f)}
+function voltar(){$('form').classList.remove('hid');$('orc').classList.add('hid');$('acoes').classList.add('hid');$('pdfmsg').classList.add('hid');window.scrollTo(0,0)}
+function pdfInfo(){$('pdfmsg').classList.remove('hid')}
+function err(m){$('orc').classList.remove('hid');$('orc').innerHTML='<div class="warn">'+m+'</div>';$('acoes').classList.add('hid');$('orc').scrollIntoView()}
+function local(){const c=$('cid').value.trim(),u=$('uf').value;return (c?c+' ':'')+(u?'- '+u:'')||'não informado'}
+function gerar(){
+ const hsp=+$('hsp').value;
+ if(!(hsp>0))return err('Escolha a UF ou informe as horas de sol pleno.');
+ const L=[];let kpis='';
+ if(mode==1){
+  let kwh=+$('kwh').value;if(!(kwh>0))return err('Informe o consumo mensal em kWh ou o valor da conta.');
+  const tar=+$('tar').value||0.9,meta=+$('meta').value,area=+$('area').value,tel=$('tel').value;
+  const alvo=kwh*meta/100,kwp=alvo/(hsp*30*0.8),pl=Math.max(1,Math.ceil(kwp*1000/550)),kr=pl*0.55,ocup=pl*2.6,ger=kr*hsp*30*0.8;
+  const lo=kr*4200,hi=kr*5700,med=(lo+hi)/2,disp=50,ecoKwh=Math.min(ger,Math.max(kwh-disp,0)),eco=ecoKwh*tar*0.9,pay=eco>0?med/(eco*12):0;
+  let cab=area>0?(ocup<=area?`✅ Cabe: ocupa ${N(ocup)} m² dos ${N(area)} m² informados.`:`⚠️ Não cabe: precisa de ${N(ocup)} m² e há ${N(area)} m². Considere reduzir a meta ou usar solo/laje.`):`Área necessária: ${N(ocup)} m².`;
+  L.push('*ORÇAMENTO DE ENERGIA SOLAR — CASA*','','*Dados informados*','Local: '+local(),'Consumo mensal: '+N(kwh,0)+' kWh (tarifa R$ '+N(tar,2)+'/kWh)','Meta de cobertura: '+meta+'%','Telhado: '+tel+(area>0?', '+N(area)+' m² livres':''),'Sol pleno: '+N(hsp)+' h/dia','',
+  '*Dimensionamento*','Potência necessária: '+N(kwp,2)+' kWp','Placas de 550W: '+pl+' (sistema de '+N(kr,2)+' kWp)',cab,'Geração estimada: '+N(ger,0)+' kWh/mês','',
+  '*Faixa de preço estimada (instalado)*',R(lo)+' a '+R(hi),'• Equipamentos (~60%): '+R(lo*.6)+' a '+R(hi*.6),'• Instalação (~28%): '+R(lo*.28)+' a '+R(hi*.28),'• Projeto e homologação (~12%): '+R(lo*.12)+' a '+R(hi*.12),'',
+  '*Economia*','Economia estimada: ~'+R(eco)+'/mês','Payback estimado: ~'+N(pay)+' anos','(considera custo de disponibilidade de ~'+disp+' kWh e Fio B de forma simplificada)');
+  kpis=`<div class="kpis"><div class="kpi"><small>Placas 550W</small><b>${pl}</b></div><div class="kpi"><small>Potência</small><b>${N(kr,2)} kWp</b></div><div class="kpi"><small>Geração/mês</small><b>${N(ger,0)} kWh</b></div><div class="kpi"><small>Payback</small><b>${N(pay)} anos</b></div></div><div class="kpi"><small>Investimento estimado</small><span class="big">${R(lo)} – ${R(hi)}</span></div>`;
+ }else{
+  const p=+$('prof').value,d=+$('des').value||0,lit=+$('lit').value;
+  if(!(p>0)||!(lit>0))return err('Informe a profundidade do poço e os litros de água por dia.');
+  const H=(p+d)*1.1,q=lit/1000/5,cvN=q*H/94.5,lista=[.5,.75,1,1.5,2,3,4,5],cv=lista.find(x=>x>=cvN)||5,
+  pl=Math.max(2,Math.ceil(cv*736*1.25/550)),t=Math.min(Math.max((cv-.5)/3.5,0),1),klo=3000+t*1500,khi=4500+t*1500,plo=pl*850,phi=pl*1100,ilo=(klo+plo)*.15,ihi=(khi+phi)*.25,tlo=klo+plo+ilo,thi=khi+phi+ihi;
+  L.push('*ORÇAMENTO — BOMBA SOLAR (POÇO)*','','*Dados informados*','Local: '+local(),'Profundidade útil: '+N(p)+' m','Desnível até a caixa: '+N(d)+' m','Consumo de água: '+N(lit,0)+' L/dia','Sol pleno: '+N(hsp)+' h/dia (uso de ~5 h/dia)','',
+  '*Dimensionamento*','Altura manométrica total: '+N(H)+' m (com 10% de perdas)','Vazão necessária: '+N(q,2)+' m³/h','Bomba solar sugerida: '+N(cv,2)+' cv','Placas de 550W: '+pl,'',
+  '*Faixa de preço estimada*','Kit bomba solar: '+R(klo)+' a '+R(khi),'Placas ('+pl+'×): '+R(plo)+' a '+R(phi),'Instalação (estimada): '+R(ilo)+' a '+R(ihi),'*Total: '+R(tlo)+' a '+R(thi)+'*');
+  if(cvN>4)L.push('','⚠️ Potência acima de 4 cv: vale consultar a empresa sobre bombas maiores ou mais de um sistema.');
+  kpis=`<div class="kpis"><div class="kpi"><small>Bomba</small><b>${N(cv,2)} cv</b></div><div class="kpi"><small>Placas 550W</small><b>${pl}</b></div><div class="kpi"><small>Altura total</small><b>${N(H)} m</b></div><div class="kpi"><small>Vazão</small><b>${N(q,2)} m³/h</b></div></div><div class="kpi"><small>Investimento estimado</small><span class="big">${R(tlo)} – ${R(thi)}</span></div>`;
+ }
+ const emp=$('emp').value.trim();
+ L.push('','Valores estimados para orçamento inicial; preço final depende de visita técnica e homologação. Não é proposta vinculante.','Gerado no SolarCalc.');
+ txt=L.join('\n');
+ const head=(logo||emp)?`<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${logo?'<img id="logoimg" src="'+logo+'" alt="">':''}<b style="font-size:20px">${emp.replace(/</g,'&lt;')}</b></div>`:'';
+ $('orc').innerHTML=head+kpis+'<pre>'+txt.replace(/\*/g,'').replace(/</g,'&lt;')+'</pre>';
+ const num=$('empwa').value.replace(/\D/g,''),full=num?(num.length<=11?'55'+num:num):'';
+ $('wa').href='https://wa.me/'+full+'?text='+encodeURIComponent(txt);
+ $('form').classList.add('hid');$('orc').classList.remove('hid');$('acoes').classList.remove('hid');window.scrollTo(0,0);
+}
+</script>
+</body>
+</html>
